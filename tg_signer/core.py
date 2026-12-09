@@ -912,6 +912,9 @@ class UserSigner(BaseUserWorker[SignConfigV3]):
         chat: SignChatV3,
     ):
         self.log(f"开始执行: \n{chat}")
+        if chat_msgs := self.context.chat_messages.get(chat.chat_id):
+            for msg_id in [mid for mid, msg in chat_msgs.items() if msg is None]:
+                del chat_msgs[msg_id]
         for action in chat.actions:
             self.log(f"等待处理动作: {action}")
             await self.wait_for(chat, action)
@@ -1019,6 +1022,9 @@ class UserSigner(BaseUserWorker[SignConfigV3]):
             try:
                 async with self.app:
                     self.log("[ActionGroups] 开始连接...")
+                    self.context.chat_messages.clear()
+                    self.context.sign_chats.clear()
+                    self.context.waiting_message = None
                     tasks = []
                     for chat in config.chats:
                         if not getattr(chat, 'enabled', True):
@@ -1320,7 +1326,9 @@ class UserSigner(BaseUserWorker[SignConfigV3]):
             messages_dict = self.context.chat_messages.get(chat.chat_id)
             if not messages_dict:
                 continue
-            messages = list(messages_dict.values())
+            messages = [m for m in messages_dict.values() if m is not None]
+            if not messages:
+                continue
             # 暂无新消息
             if messages[-1] == last_message:
                 continue
